@@ -1,6 +1,6 @@
 {
   "name": "buildpartner",
-  "version": "0.15.25-mnemax.1",
+  "version": "0.15.25-mnemax.2",
   "description": "Self-Improving System only (fork for Mnemax): reviews Claude Code sessions locally and suggests skill and CLAUDE.md changes. No account, no network, no auto-update.",
   "author": {
     "name": "BuildPartner.ai"

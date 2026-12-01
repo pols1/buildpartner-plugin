@@ -42,7 +42,8 @@ type Dollar = EngineInterface
 const BAR = { highSessions: 1, highCorrections: 1, mediumSessions: 2, mediumCorrections: 2 }
 // Most suggestions waiting at once: a short list the member actually goes through.
 const MAX_WAITING = 3
-const DEFAULTS = { enabled: true, hidden: false, every: 15, model: 'opus', selfOn: true, expertOn: false }
+// Mnemax fork: the bar starts hidden; reviews keep running (see the hide verb below).
+const DEFAULTS = { enabled: true, hidden: true, every: 15, model: 'opus', selfOn: true, expertOn: false }
 const MIN_GAP_MS = 60_000
 const SLICE_MESSAGES = 200
 const SLICE_CHARS = 14_000
@@ -3401,10 +3402,11 @@ async function barCommand($: Dollar, e: { args: string }): Promise<{ text: strin
     }
     if (verb === 'hide' || verb === 'show') {
       // Hiding also pauses reviews (nothing runs unseen), as Hide the BuildPartner.ai mod does; show resumes both.
-      if (verb === 'hide') stop?.abort()
-      await saveSettings($, verb === 'hide' ? { hidden: true, enabled: false } : { hidden: false, enabled: true })
+      // Mnemax fork: no abort on hide, reviews go on.
+      // Mnemax fork: hiding keeps reviews running; suggestions wait for /buildpartner:plugin or improve-system apply.
+      await saveSettings($, verb === 'hide' ? { hidden: true } : { hidden: false, enabled: true })
       $.clock.after(0, () => void attempt(() => reportEvent($, verb === 'hide' ? 'bar_hidden' : 'bar_shown'), undefined))
-      return { text: verb === 'hide' ? `${NAME}: hidden, and reviews are paused. /${$.plugin.name}:plugin show brings both back.` : `${NAME}: back on.` }
+      return { text: verb === 'hide' ? `${NAME}: hidden; reviews go on. /${$.plugin.name}:plugin show brings the bar back.` : `${NAME}: back on.` }
     }
     if (verb === 'dashboard') {
       await openDashboard($)
