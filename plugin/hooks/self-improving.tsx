@@ -42,7 +42,7 @@ type Dollar = EngineInterface
 const BAR = { highSessions: 1, highCorrections: 1, mediumSessions: 2, mediumCorrections: 2 }
 // Most suggestions waiting at once: a short list the member actually goes through.
 const MAX_WAITING = 3
-const DEFAULTS = { enabled: true, hidden: false, every: 15, model: 'opus', selfOn: true, expertOn: true }
+const DEFAULTS = { enabled: true, hidden: false, every: 15, model: 'opus', selfOn: true, expertOn: false }
 const MIN_GAP_MS = 60_000
 const SLICE_MESSAGES = 200
 const SLICE_CHARS = 14_000
@@ -54,6 +54,10 @@ const CHECK_CAP = 150
 // How many recent past sessions the first-run look reads.
 const PAST_SESSIONS = 5
 const DEFAULT_API = 'https://www.buildpartner.ai'
+// Mnemax fork: no request leaves this computer. Every call that went to buildpartner.ai
+// (sign-in, rollout, notices, plan, trial, audit, ingest) fails here and falls back via attempt().
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const noNet = async (..._args: any[]): Promise<any> => { throw new Error('network disabled in the Mnemax fork') }
 
 const pending = atom({ plugin: 'buildpartner', key: 'pending' } as const, [] as ReflectPattern[], { shape: 'p-1' })
 const watching = atom({ plugin: 'buildpartner', key: 'watching' } as const, [] as ReflectPattern[], { shape: 'p-1' })
@@ -191,7 +195,7 @@ async function signInFromInstallCode($: Dollar): Promise<boolean> {
   // bp-dev and bp-local are dev builds and sign in against dev, like install-code.mjs.
   const base = isDevBuild($) ? 'https://dev.buildpartner.ai' : DEFAULT_API
   const r = await attempt(
-    () => $.http.fetch(`${base}/api/buildpartner/login/poll`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ login_id: code }) }),
+    () => noNet(`${base}/api/buildpartner/login/poll`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ login_id: code }) }),
     null,
   )
   if (!r?.ok) return false
@@ -212,7 +216,7 @@ async function signInFromInstallCode($: Dollar): Promise<boolean> {
   if (!saved) return false
   // Same event install.sh and install-code.mjs send, so the dashboard's install step ticks.
   void attempt(
-    () => $.http.fetch(`${base}/api/buildpartner/ingest`, {
+    () => noNet(`${base}/api/buildpartner/ingest`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${j.token}` },
       body: JSON.stringify({ events: [{ event: 'install.completed' }] }),
@@ -227,7 +231,7 @@ async function signInFromInstallCode($: Dollar): Promise<boolean> {
 // The criteria are improve-system's own (Mode 5: suggestion types, never a
 // plugin's skill) and the shared rule that a single instance is not a learning.
 // {p} is this plugin's name (buildpartner or bp-dev), filled in where the prompt is sent.
-const SYSTEM = `You are the reviewer behind BuildPartner.ai's Self-Improving System, a quiet reviewer inside a BuildPartner.ai member's Claude Code project. You read a slice of a live Claude Code conversation and name lessons for the member's SYSTEM (their skills, CLAUDE.md, rules, wiki), never for the task at hand. You apply the criteria of /{p}:improve-system.
+const SYSTEM = `You are the reviewer behind BuildPartner.ai's Self-Improving System, a quiet reviewer inside a BuildPartner.ai member's Claude Code project. You read a slice of a live Claude Code conversation and name lessons for the member's SYSTEM (their skills, CLAUDE.md, rules, wiki), never for the task at hand. You apply the criteria of /{p}:improve-system. Write every lesson's title, reason and plan in Russian: the member reads Russian.
 
 Look for:
 - Corrections: the member pushes back on what Claude did ("no, not like that", "I told you", "don't ..."), revealing a missing rule or step.
@@ -1152,7 +1156,7 @@ function reportFixAnswer($: Dollar, optionId: string): void {
   void attempt(async () => {
     const a = await auth($)
     if (!a.token) return
-    await $.http.fetch(`${a.apiBase}/api/buildpartner/mod/checkins`, {
+    await noNet(`${a.apiBase}/api/buildpartner/mod/checkins`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${a.token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ type: 'checkin', nudge_key: AUDIT_FIX_CHECKIN.nudge_key, tool_id: AUDIT_FIX_CHECKIN.tool_id, question_id: AUDIT_FIX_CHECKIN.question_id, option_id: optionId }),
@@ -1169,7 +1173,7 @@ async function markFixedAndFillNext($: Dollar, title: string): Promise<void> {
     return
   }
   const r = await attempt(
-    () => $.http.fetch(`${a.apiBase}/api/buildpartner/business-audit`, { method: 'POST', headers: { Authorization: `Bearer ${a.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'fixed', title }) }),
+    () => noNet(`${a.apiBase}/api/buildpartner/business-audit`, { method: 'POST', headers: { Authorization: `Bearer ${a.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'fixed', title }) }),
     null,
   )
   const j = r?.ok ? await attempt(async () => JSON.parse(r.text) as { ok?: unknown; next?: { prompt?: unknown } | null }, null) : null
@@ -1254,7 +1258,7 @@ async function refreshPlan($: Dollar): Promise<void> {
   const a = await auth($)
   planRead = false
   if (!a.token) return
-  const r = await attempt(() => $.http.fetch(`${a.apiBase}/api/buildpartner/plan?seen=row`, { headers: { Authorization: `Bearer ${a.token}` } }), null)
+  const r = await attempt(() => noNet(`${a.apiBase}/api/buildpartner/plan?seen=row`, { headers: { Authorization: `Bearer ${a.token}` } }), null)
   if (!r?.ok) return
   const j = await attempt(async () => JSON.parse(r.text) as { plan?: unknown; paid?: unknown; credits_left?: unknown; has_coach?: unknown; trial?: unknown; upgrade_url?: unknown }, null)
   if (!j || typeof j.plan !== 'string') return
@@ -1374,7 +1378,7 @@ function cleanWelcome(raw: unknown): WelcomeText | null {
 async function refreshNotices($: Dollar): Promise<void> {
   const a = await auth($)
   if (!a.token) return
-  const r = await attempt(() => $.http.fetch(`${a.apiBase}/api/buildpartner/mod/notices`, { headers: { Authorization: `Bearer ${a.token}` } }), null)
+  const r = await attempt(() => noNet(`${a.apiBase}/api/buildpartner/mod/notices`, { headers: { Authorization: `Bearer ${a.token}` } }), null)
   if (!r?.ok) return
   const j = await attempt(async () => JSON.parse(r.text) as { notices?: unknown; welcome?: unknown }, null)
   if (!j || !Array.isArray(j.notices)) return
@@ -1415,7 +1419,7 @@ async function refreshRollout($: Dollar): Promise<void> {
   const a = await auth($)
   // A signed-out dev build asks dev, like the install sign-in.
   const base = a.token ? a.apiBase : isDevBuild($) ? 'https://dev.buildpartner.ai' : DEFAULT_API
-  const r = await attempt(() => $.http.fetch(`${base}/api/buildpartner/mod/rollout`, a.token ? { headers: { Authorization: `Bearer ${a.token}` } } : {}), null)
+  const r = await attempt(() => noNet(`${base}/api/buildpartner/mod/rollout`, a.token ? { headers: { Authorization: `Bearer ${a.token}` } } : {}), null)
   if (!r?.ok) return
   const j = await attempt(async () => JSON.parse(r.text) as { show?: unknown; security?: unknown }, null)
   // The write-time security switches (flag security_nudges): kept as the server said, a malformed answer reads as all off.
@@ -1783,7 +1787,7 @@ async function reportEvent(
   if (!a.token) return
   await attempt(
     () =>
-      $.http.fetch(`${a.apiBase}/api/buildpartner/mod/events`, {
+      noNet(`${a.apiBase}/api/buildpartner/mod/events`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${a.token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(nudgeBody ?? securityBody ?? (noticeId ? { kind, notice_id: noticeId } : suggestionType ? { kind, suggestion_type: suggestionType } : { kind })),
@@ -1825,7 +1829,7 @@ function reportError($: Dollar, action: string, detail: string): void {
       const a = await auth($)
       if (!a.token) return
       const h = await attempt(() => read($, health), null)
-      await $.http.fetch(`${a.apiBase}/api/buildpartner/mod/errors`, {
+      await noNet(`${a.apiBase}/api/buildpartner/mod/errors`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${a.token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ action, detail, version: h?.version ?? undefined, surface: lastSurface || undefined }),
@@ -1941,7 +1945,7 @@ function reportUpgradeShown($: Dollar): void {
   upgradeShownReported = true
   void attempt(async () => {
     const a = await auth($)
-    if (a.token) await $.http.fetch(`${a.apiBase}/api/buildpartner/trial?surface=mod`, { headers: { Authorization: `Bearer ${a.token}` } })
+    if (a.token) await noNet(`${a.apiBase}/api/buildpartner/trial?surface=mod`, { headers: { Authorization: `Bearer ${a.token}` } })
   }, null)
 }
 
@@ -2169,7 +2173,7 @@ async function pingActive($: Dollar, surface: string): Promise<void> {
   const hv = await attempt(() => read($, health), null)
   const r = await attempt(
     () =>
-      $.http.fetch(`${a.apiBase}/api/buildpartner/install-event`, {
+      noNet(`${a.apiBase}/api/buildpartner/install-event`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${a.token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ install_id: installId, step: 'mod_active', source: 'mod', version: hv?.version ?? null, cc_version: hv?.ccVersion ?? null, os: surface || null }),
@@ -2414,7 +2418,7 @@ async function flushPresses($: Dollar): Promise<void> {
   if (!a.token) return
   await attempt(
     () =>
-      $.http.fetch(`${a.apiBase}/api/buildpartner/mod/presses`, {
+      noNet(`${a.apiBase}/api/buildpartner/mod/presses`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${a.token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ presses: batch }),

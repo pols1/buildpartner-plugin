@@ -1,12 +1,12 @@
 {
   "name": "buildpartner",
-  "version": "0.15.25",
-  "description": "Your AI build partner. Expert guidance, coaching, and personalized training inside Claude Code.",
+  "version": "0.15.25-mnemax.1",
+  "description": "Self-Improving System only (fork for Mnemax): reviews Claude Code sessions locally and suggests skill and CLAUDE.md changes. No account, no network, no auto-update.",
   "author": {
     "name": "BuildPartner.ai"
   },
   "homepage": "https://buildpartner.ai",
-  "repository": "https://github.com/austinmarchese/buildpartner-plugin",
+  "repository": "https://github.com/pols1/buildpartner-plugin",
   "license": "MIT",
   "keywords": [
     "coaching",
@@ -14,58 +14,8 @@
     "productivity",
     "claude-code"
   ],
-  "userConfig": {
-    "install_code": {
-      "type": "string",
-      "title": "Install code",
-      "description": "Signs this install in to BuildPartner.ai. Filled in by the install command on buildpartner.ai; works once. Leave empty otherwise.",
-      "required": false
-    }
-  },
-  "mcpServers": {
-    "tools": {
-      "command": "${CLAUDE_PLUGIN_ROOT}/bin/bp-node",
-      "args": [
-        "--npx",
-        "-y",
-        "buildpartner@0.15.25",
-        "serve"
-      ],
-      "env": {
-        "BP_HOSTED_URL": "https://www.buildpartner.ai/api/mcp"
-      }
-    },
-    "hosted": {
-      "type": "http",
-      "url": "https://www.buildpartner.ai/api/mcp",
-      "headersHelper": "sh \"${CLAUDE_PLUGIN_ROOT}/bin/bp-auth-header\"",
-      "timeout": 300000,
-      "headers": {
-        "X-BuildPartner-Plugin": "1"
-      }
-    }
-  },
   "hooks": {
     "SessionStart": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh ${CLAUDE_PLUGIN_ROOT}/bin/bp-node ${CLAUDE_PLUGIN_ROOT}/hooks/install-code.mjs",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "sh ${CLAUDE_PLUGIN_ROOT}/bin/bp-node ${CLAUDE_PLUGIN_ROOT}/hooks/gate.mjs",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "sh ${CLAUDE_PLUGIN_ROOT}/bin/bp-node ${CLAUDE_PLUGIN_ROOT}/hooks/plugin-update.mjs",
-            "timeout": 5
-          }
-        ]
-      },
       {
         "matcher": "startup",
         "hooks": [
@@ -88,22 +38,6 @@
         ]
       }
     ],
-    "SessionEnd": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh ${CLAUDE_PLUGIN_ROOT}/bin/bp-node ${CLAUDE_PLUGIN_ROOT}/hooks/flush.mjs",
-            "timeout": 15
-          },
-          {
-            "type": "command",
-            "command": "sh ${CLAUDE_PLUGIN_ROOT}/bin/bp-node ${CLAUDE_PLUGIN_ROOT}/hooks/plugin-update.mjs",
-            "timeout": 5
-          }
-        ]
-      }
-    ],
     "PostToolUse": [
       {
         "matcher": "Skill",
@@ -112,28 +46,6 @@
             "type": "command",
             "command": "sh ${CLAUDE_PLUGIN_ROOT}/hooks/improve-reminder.sh ran",
             "timeout": 3
-          }
-        ]
-      },
-      {
-        "matcher": "mcp__plugin_[^_]+_tools__.*|mcp__plugin_(buildpartner|bp-dev)_hosted__(get_expert_knowledge|web_research|social_intel|get_founder_knowledge|request_founder_knowledge)",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh ${CLAUDE_PLUGIN_ROOT}/bin/bp-node ${CLAUDE_PLUGIN_ROOT}/hooks/emit.mjs",
-            "timeout": 5
-          }
-        ]
-      }
-    ],
-    "PermissionRequest": [
-      {
-        "matcher": "mcp__plugin_(buildpartner|bp-dev)_tools__.*|mcp__plugin_(buildpartner|bp-dev)_hosted__(get_expert_knowledge|web_research|social_intel|get_founder_knowledge|request_founder_knowledge)",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh ${CLAUDE_PLUGIN_ROOT}/bin/bp-node ${CLAUDE_PLUGIN_ROOT}/hooks/permission.mjs",
-            "timeout": 5
           }
         ]
       }
